@@ -128,4 +128,3 @@ const styles = StyleSheet.create({
   list: { maxHeight: 120, backgroundColor: '#222', borderRadius: 10, marginVertical: 6 },
   deviceItem: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#444' },
 });
-          

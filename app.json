@@ -2,6 +2,7 @@
   "expo": {
     "name": "LED Controller",
     "slug": "led-controller",
+    "owner": "davidescu",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -14,6 +15,11 @@
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.ACCESS_FINE_LOCATION"
       ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "de6fb046-4903-47e5-9562-46658586611d"
+      }
     }
   }
 }

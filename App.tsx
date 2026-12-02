@@ -1,115 +1,131 @@
-package com.example.ledcontroller;
+import React, { useState } from 'react';
+import {
+  StyleSheet, Text, View, TouchableOpacity, ImageBackground,
+  Image, FlatList, PermissionsAndroid, Platform, Alert
+} from 'react-native';
+import RNBluetoothClassic, { BluetoothDevice } from 'react-native-bluetooth-classic';
+import * as ImagePicker from 'expo-image-picker';
 
-import android.Manifest;
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothSocket;
-import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.os.Build;
-import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.Toast;
-import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
-import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.Set;
-import java.util.UUID;
+export default function App() {
+  const [devices, setDevices] = useState<BluetoothDevice[]>([]);
+  const [connectedDevice, setConnectedDevice] = useState<BluetoothDevice | null>(null);
+  const [imageUri, setImageUri] = useState<string | null>(null);
 
-public class MainActivity extends AppCompatActivity {
-
-    private BluetoothAdapter btAdapter;
-    private BluetoothSocket btSocket;
-    private OutputStream outStream;
-    private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ActivityCompat.requestPermissions(this, new String[]{
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_SCAN
-            }, 1);
-        }
-
-        btAdapter = BluetoothAdapter.getDefaultAdapter();
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(40, 40, 40, 40);
-        layout.setGravity(Gravity.CENTER);
-        // Fundal cu poza ta din res/drawable/poza.jpg
-        layout.setBackgroundResource(R.drawable.poza);
-
-        // Poza afișată și sus ca banner
-        ImageView banner = new ImageView(this);
-        banner.setImageResource(R.drawable.poza);
-        banner.setAdjustViewBounds(true);
-        banner.setMaxHeight(400);
-        layout.addView(banner);
-
-        addBtn(layout, "Conectează Bluetooth", "#00C853", v -> showDevices());
-        addBtn(layout, "Roșu", "#E53935", v -> sendCmd("1"));
-        addBtn(layout, "Verde", "#43A047", v -> sendCmd("2"));
-        addBtn(layout, "Albastru", "#1E88E5", v -> sendCmd("3"));
-        addBtn(layout, "Alb", "#FFFFFF", v -> sendCmd("4"));
-        addBtn(layout, "Curcubeu", "#FF9800", v -> sendCmd("5"));
-        addBtn(layout, "Oprit", "#333333", v -> sendCmd("0"));
-
-        setContentView(layout);
+  const requestPermissions = async () => {
+    if (Platform.OS === 'android') {
+      await PermissionsAndroid.requestMultiple([
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      ]);
     }
+  };
 
-    private void addBtn(LinearLayout parent, String text, String hex, android.view.View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setBackgroundColor(Color.parseColor(hex));
-        b.setTextColor(hex.equals("#FFFFFF") ? Color.BLACK : Color.WHITE);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 16, 0, 0);
-        b.setLayoutParams(params);
-        b.setOnClickListener(listener);
-        parent.addView(b);
-    }
+  const scanDevices = async () => {
+    await requestPermissions();
+    const bonded = await RNBluetoothClassic.getBondedDevices();
+    setDevices(bonded);
+  };
 
-    private void showDevices() {
-        Set<BluetoothDevice> paired = btAdapter.getBondedDevices();
-        ArrayList<BluetoothDevice> list = new ArrayList<>(paired);
-        String[] names = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            names[i] = list.get(i).getName() + "\n" + list.get(i).getAddress();
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("Alege HC-05 / HC-06")
-            .setItems(names, (d, which) -> connect(list.get(which)))
-            .show();
+  const connectToDevice = async (device: BluetoothDevice) => {
+    try {
+      const ok = await device.connect();
+      if (ok) {
+        setConnectedDevice(device);
+        setDevices([]);
+        Alert.alert('Conectat', `Conectat la ${device.name}`);
+      }
+    } catch (e) {
+      Alert.alert('Eroare', 'Nu m-am putut conecta la modulul Bluetooth.');
     }
+  };
 
-    private void connect(BluetoothDevice device) {
-        try {
-            btSocket = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            btSocket.connect();
-            outStream = btSocket.getOutputStream();
-            Toast.makeText(this, "Conectat la " + device.getName(), Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Eroare conectare!", Toast.LENGTH_SHORT).show();
-        }
+  const sendCmd = async (cmd: string) => {
+    if (!connectedDevice) {
+      Alert.alert('Atenție', 'Conectează mai întâi modulul Bluetooth!');
+      return;
     }
+    await connectedDevice.write(cmd);
+  };
 
-    private void sendCmd(String cmd) {
-        try {
-            if (outStream != null) outStream.write(cmd.getBytes());
-            else Toast.makeText(this, "Conectează Bluetooth întâi!", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Eroare trimitere", Toast.LENGTH_SHORT).show();
-        }
+  const pickImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    if (!res.canceled) {
+      setImageUri(res.assets[0].uri);
     }
-  }
-  
+  };
+
+  return (
+    <ImageBackground
+      source={imageUri ? { uri: imageUri } : undefined}
+      style={styles.bg}
+    >
+      <View style={styles.card}>
+        {imageUri && <Image source={{ uri: imageUri }} style={styles.banner} />}
+
+        <TouchableOpacity style={[styles.btn, { backgroundColor: '#5c6bc0' }]} onPress={pickImage}>
+          <Text style={styles.btnText}>Alege poza ta</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.btn, { backgroundColor: '#00c853' }]} onPress={scanDevices}>
+          <Text style={styles.btnText}>
+            {connectedDevice ? `Conectat: ${connectedDevice.name}` : 'Conectează Bluetooth'}
+          </Text>
+        </TouchableOpacity>
+
+        {devices.length > 0 && (
+          <FlatList
+            data={devices}
+            keyExtractor={(item) => item.address}
+            style={styles.list}
+            renderItem={({ item }) => (
+              <TouchableOpacity style={styles.deviceItem} onPress={() => connectToDevice(item)}>
+                <Text style={{ color: 'white' }}>{item.name} ({item.address})</Text>
+              </TouchableOpacity>
+            )}
+          />
+        )}
+
+        <View style={styles.grid}>
+          <TouchableOpacity style={[styles.colorBtn, { backgroundColor: '#e53935' }]} onPress={() => sendCmd('1')}>
+            <Text style={styles.btnText}>Roșu</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.colorBtn, { backgroundColor: '#43a047' }]} onPress={() => sendCmd('2')}>
+            <Text style={styles.btnText}>Verde</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.colorBtn, { backgroundColor: '#1e88e5' }]} onPress={() => sendCmd('3')}>
+            <Text style={styles.btnText}>Albastru</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.colorBtn, { backgroundColor: '#ffffff' }]} onPress={() => sendCmd('4')}>
+            <Text style={[styles.btnText, { color: '#000' }]}>Alb</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={[styles.btn, { backgroundColor: '#ff9800' }]} onPress={() => sendCmd('5')}>
+          <Text style={styles.btnText}>Curcubeu</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.btn, { backgroundColor: '#333333' }]} onPress={() => sendCmd('0')}>
+          <Text style={styles.btnText}>Oprit</Text>
+        </TouchableOpacity>
+      </View>
+    </ImageBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  bg: { flex: 1, backgroundColor: '#111', justifyContent: 'center', padding: 20 },
+  card: { backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 18, padding: 18 },
+  banner: { width: '100%', height: 150, borderRadius: 12, marginBottom: 12 },
+  btn: { padding: 14, borderRadius: 12, alignItems: 'center', marginVertical: 6 },
+  btnText: { color: 'white', fontWeight: 'bold', fontSize: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginVertical: 6 },
+  colorBtn: { width: '48%', padding: 16, borderRadius: 12, alignItems: 'center', marginVertical: 5 },
+  list: { maxHeight: 120, backgroundColor: '#222', borderRadius: 10, marginVertical: 6 },
+  deviceItem: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#444' },
+});
+          
